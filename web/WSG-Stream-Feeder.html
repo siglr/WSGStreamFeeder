@@ -14,7 +14,7 @@
     <section class="section" id="outputs" aria-labelledby="outputs-title">
       <p class="eyebrow">Your overlay, your choice</p>
       <h2 id="outputs-title">Text files, a capture panel, or both.</h2>
-      <p class="lead">Choose from 19 telemetry channels. In Settings, select <strong>File</strong>, <strong>Panel</strong>, or both for each reading, then save. Move rows up or down to arrange the panel.</p>
+      <p class="lead">Choose from 21 telemetry channels. In Settings, select <strong>File</strong>, <strong>Panel</strong>, or both for each reading, then save. Move rows up or down to arrange the panel.</p>
       <div class="output-options">
         <article class="feature-card"><h3>Individual text files</h3><p>Build your own OBS layout. Each enabled channel writes its own file in the feeder’s <code>Output</code> folder. Add an OBS text source, enable <strong>Read from file</strong>, and choose the matching file.</p><p>Use OBS to set fonts, colors and positions, or use the files in your own processing workflow.</p></article>
         <article class="feature-card"><h3>A ready-to-capture panel</h3><p>Use the compact labels, gauges, direction arrows and flap indicators in an OBS <strong>Window Capture</strong> source. Crop and scale the panel to fit your scene.</p><p><strong>Open capture window</strong> moves the panel out of the main window. Its height fits the selected rows; horizontal resizing widens the gauges and keeps values aligned at the right.</p></article>
@@ -22,7 +22,7 @@
       <p class="small">The separate capture window leaves the main telemetry area blank. Keep the capture window restored while recording or streaming; you can minimize the main settings window.</p>
     </section>
     <section class="section" id="telemetry" aria-labelledby="values-title">
-      <h2 id="values-title">All 19 telemetry choices.</h2>
+      <h2 id="values-title">All 21 telemetry choices.</h2>
       <p class="muted">Every channel below can feed a text file, the panel, or both. ASL, heading, ground speed and vertical speed are the default file selections—not a limit on what you can display.</p>
       <div class="telemetry-table-wrap"><table class="telemetry-table">
         <caption>Available readings, panel behavior and text filenames</caption>
@@ -47,6 +47,8 @@
             <tr><th scope="row"><span class="telemetry-label">GEAR</span>Landing gear</th><td>Gear handle position: up or down.</td><td><code>gear.txt</code></td></tr>
             <tr><th scope="row"><span class="telemetry-label">STATE</span>Flight state</th><td>On ground or airborne.</td><td><code>flight_state.txt</code></td></tr>
             <tr><th scope="row"><span class="telemetry-label">SIM</span>Simulation rate</th><td>Simulator speed multiplier.</td><td><code>simulation_rate.txt</code></td></tr>
+            <tr><th scope="row"><span class="telemetry-label">DEP</span>Departure ICAO</th><td>Planned or World Map departure airport identifier from MSFS.</td><td><code>departure_icao.txt</code></td></tr>
+            <tr><th scope="row"><span class="telemetry-label">ARR</span>Arrival ICAO</th><td>Planned destination airport identifier from MSFS.</td><td><code>arrival_icao.txt</code></td></tr>
         </tbody>
       </table></div>
       <p class="small">Selecting either wind channel shows one combined WIND row, such as an arrow beside <strong>90° @ 12 kt</strong>. The two wind text exports remain independently selectable. V/SPD reports aircraft vertical speed. NETTO reports ambient vertical wind, matching NB21’s NET source; it is not an aircraft-specific instrument netto or TE reading. Individual ballast channels are not offered.</p>

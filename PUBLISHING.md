@@ -40,4 +40,6 @@ Apache with `mod_headers` and permitted `.htaccess` overrides sends `Cache-Contr
 
 Commit the source, documentation, website, and final scan report. Keep signing keys, research folders, generated binaries, and user settings out of Git. Push the commit and an annotated version tag to the public repository. Create a draft GitHub release from that exact tag, attach the verified application ZIP, signed version JSON, and a SHA-256 text file, then publish after checking the asset names and sizes. GitHub supplies source archives automatically; these do not include the Microsoft build dependencies.
 
+When shipping the optional MSFS 2024 EFB-only route helper, run `./sim-bridge/package.ps1` with the MSFS SDK toolset. Zip the entire `dist/wsg-stream-feeder-efb-route` folder as `WSG-Stream-Feeder-EFB-Route.zip`, preserving its top-level folder. Scan it and attach it as a separate, optional asset (with its own checksum). Do not add it to the signed desktop ZIP or update manifest. The helper is not needed for an active simulator plan or a World Map departure-only flight.
+
 Use the same ZIP and signed JSON for GitHub and WeSimGlide. Publishing on GitHub does not activate the website-hosted update channel: upload the ZIP and website files to WeSimGlide, then its version JSON last. The website's Source code section points to the public repository.

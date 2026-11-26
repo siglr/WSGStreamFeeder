@@ -10,6 +10,78 @@ void Check(bool condition, string description)
     count++;
     Console.WriteLine("PASS: " + description);
 }
+
+Check(AirportRoute.PreferSimConnect(new("CYQB", null), new("CYQB", "CYUL")) == new AirportRoute("CYQB", "CYUL"), "EFB fills a missing arrival with matching departure");
+Check(AirportRoute.PreferSimConnect(new(null, "CYUL"), new("CYQB", "CYUL")) == new AirportRoute("CYQB", "CYUL"), "EFB fills a missing departure with matching arrival");
+Check(AirportRoute.PreferSimConnect(new("CYQB", null), new("CYYZ", "CYUL")) == new AirportRoute("CYQB", null), "unmatched routes are not spliced");
+Check(AirportRoute.PreferSimConnect(new("CYQB", null), new(null, "CYUL")) == new AirportRoute("CYQB", null), "missing anchor cannot establish that routes match");
+Check(AirportRoute.PreferSimConnect(new("CYQB", "CYUL"), new("CYYZ", "CYOW")) == new AirportRoute("CYQB", "CYUL"), "complete simulator plan wins");
+Check(AirportRoute.PreferSimConnect(default, new("CYQB", "CYUL")) == new AirportRoute("CYQB", "CYUL"), "EFB can provide both airports");
+long EncodeAirport(string code) => code.Aggregate(0L, (n, c) => 37 * n + " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".IndexOf(c));
+var efb = new EfbRouteSamples();
+efb.Observe(4, EncodeAirport("CYQB"), EncodeAirport("CYUL"), 0);
+Check(efb.Read(0) == default, "first EFB message alone is not proof of freshness");
+efb.Observe(5, EncodeAirport("CYQB"), EncodeAirport("CYUL"), 1000);
+Check(efb.Read(2000) == new AirportRoute("CYQB", "CYUL") && efb.Read(6000) == default, "fresh EFB codes expire without advancing heartbeat");
+efb.Observe(6, 0, 0, 2000);
+Check(efb.Read(2000) == default, "cleared EFB route drops both codes");
+efb.Reset();
+Check(efb.Read(2001) == default && EfbRouteSamples.Decode(double.NaN) == null, "reset and invalid bridge data are unavailable");
+Check(EfbRouteSamples.Decode(EncodeAirport("ABC01234")) == "ABC01234", "eight-character simulator identifiers round trip exactly");
+var plnTest = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".pln");
+try
+{
+    File.WriteAllText(plnTest, "<SimBase.Document><FlightPlan.FlightPlan><DepartureID> cyqb </DepartureID><DestinationID>CYUL</DestinationID></FlightPlan.FlightPlan></SimBase.Document>");
+    Check(AirportRoute.ReadPlan(plnTest) == new AirportRoute("CYQB", "CYUL"), "airport endpoints read from plan XML");
+    File.WriteAllText(plnTest, "<SimBase.Document><FlightPlan.FlightPlan><DepartureID>NZ01</DepartureID><ATCWaypoint id='FIX1'/></FlightPlan.FlightPlan></SimBase.Document>");
+    Check(AirportRoute.ReadPlan(plnTest) == new AirportRoute("NZ01", null), "no arrival is inferred from a waypoint");
+    File.WriteAllText(plnTest, "<!DOCTYPE x><x/>");
+    Check(AirportRoute.ReadPlan(plnTest) == default, "DTD is not accepted");
+}
+finally { File.Delete(plnTest); }
+var fltTestDirectory = Directory.CreateTempSubdirectory("wsgsf-route-test").FullName;
+var fltTest = Path.Combine(fltTestDirectory, "CustomFlight.FLT");
+var staleCompanion = Path.Combine(fltTestDirectory, "CUSTOMFLIGHT.PLN");
+try
+{
+    File.WriteAllText(staleCompanion, "<SimBase.Document><FlightPlan.FlightPlan><DepartureID>CYQB</DepartureID><DestinationID>CYYZ</DestinationID></FlightPlan.FlightPlan></SimBase.Document>");
+    File.WriteAllText(fltTest, "[Main]\r\nMissionType=FreeFlight\r\n[Departure]\r\nICAO=LJBO\r\nRunwayNumber=7\r\nRunwayDesignator=NONE\r\n[ATC_Aircraft.0]\r\nActiveFlightPlan=False\r\nRequestedFlightPlan=False\r\nNumberofWaypoints=0");
+    var departureOnly = new AirportRoute("LJBO", null);
+    var loaded = AirportRoute.ReadLoadedFlight(fltTest);
+    Check(loaded == departureOnly && AirportRoute.FromSimulator(default, loaded, default) == departureOnly,
+        "departure-only World Map flight shows LJBO and no arrival despite stale sibling PLN");
+    Check(AirportRoute.FromSimulator(default, loaded, new("CYQB", "CYYZ")) == departureOnly,
+        "EFB route for an unrelated departure cannot add a stale arrival");
+    Check(AirportRoute.FromSimulator(default, loaded, new("LJBO", "LJLJ")) == new AirportRoute("LJBO", "LJLJ"),
+        "EFB can complete the same route");
+    Check(AirportRoute.FromSimulator(new("CYQB", "CYYZ"), loaded, default) == new AirportRoute("CYQB", "CYYZ"),
+        "an explicitly active PLN still takes priority over loaded flight");
+    File.WriteAllText(fltTest, "[Departure]\nICAO=NZ01\n[Arrival]\nICAO= nz02 \n[GPS_Engine]\nICAO=OLD\n", System.Text.Encoding.Unicode);
+    Check(AirportRoute.ReadLoadedFlight(fltTest) == new AirportRoute("NZ01", "NZ02"),
+        "FLT reads only the documented Departure and Arrival sections");
+    Check(AirportRoute.FromSimulator(new(null, "NZ02"), AirportRoute.ReadLoadedFlight(fltTest), default) == new AirportRoute("NZ01", "NZ02"),
+        "verified loaded flight may fill the missing endpoint for a compatible partial active plan");
+    File.WriteAllText(fltTest, "[Departure]\nICAO=LJBO\nicao=CYQB\n[Arrival]\nICAO=LJLJ\n[Arrival]\nICAO=LOWG");
+    Check(AirportRoute.ReadLoadedFlight(fltTest) == default, "ambiguous endpoint sections or values are ignored");
+    Check(AirportRoute.ReadLoadedFlight("CustomFlight.FLT") == default &&
+          AirportRoute.ReadLoadedFlight(staleCompanion) == default &&
+          AirportRoute.ReadLoadedFlight(@"\\server\share\CustomFlight.FLT") == default, "only reported absolute local FLT files are read");
+    File.Delete(fltTest);
+    Check(AirportRoute.ReadLoadedFlight(fltTest) == default, "missing reported FLT remains unknown");
+}
+finally
+{
+    File.Delete(fltTest);
+    File.Delete(staleCompanion);
+    Directory.Delete(fltTestDirectory);
+}
+var airportPrefs = new FeederPreferences();
+airportPrefs.TextChannels = ["departure_icao", "arrival_icao"];
+airportPrefs.PanelChannels = ["arrival_icao", "tas", "departure_icao"];
+var airportFiles = Readings.Files(Readings.Create(null, airportPrefs, airports: new("CYQB", null)), airportPrefs);
+Check(airportFiles["departure_icao.txt"] == "CYQB" && airportFiles["arrival_icao.txt"] == "N/A", "the two files export independently without invented values");
+Check(PanelPresentation.Rows(airportPrefs.PanelChannels, false).SequenceEqual(airportPrefs.PanelChannels), "airport channels honor selected panel order");
+
 FlightData Sample(double altitude = 12345.6, double heading = 273.6, double speed = 123.6, double vs = 1234.6) => new()
 {
     Altitude = altitude * .3048,

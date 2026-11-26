@@ -24,6 +24,16 @@ A small Windows x64 application that reads MSFS 2024 through Microsoft's SimConn
 
 ![WSG Stream Feeder in Dark mode](web/assets/wsg-stream-feeder.png)
 
+## Planned airport identifiers
+
+In Settings, enable **Departure ICAO** and **Arrival ICAO** independently for File, Panel, or both. Move either row with the regular Up/Down controls. File output is **departure_icao.txt** and **arrival_icao.txt**; existing output names and defaults are unchanged. Preview shows sample codes on the panel only.
+
+The feeder first reads the planned airport IDs from the active local PLN reported by MSFS through SimConnect. For a departure-only World Map flight with no active plan, it reads the airport selected in the simulator-reported loaded flight (FLT), without needing a Community add-on. It does not read old companion PLN files by name or guess an arrival. Valid MSFS airport identifiers may be up to eight characters, including local identifiers for airports without an official ICAO. These are planned endpoints, not the nearest airport or the current aircraft position.
+
+For an EFB-only route, install the optional **wsg-stream-feeder-efb-route** package on the simulator PC: with MSFS closed, copy that folder into MSFS 2024's Community folder, then restart MSFS. No EFB window needs to stay open. The package reads the EFB route inside the simulator and exposes only its airport IDs plus a freshness counter through SimConnect local variables. It opens no network listener, collects no personal data, and does not change the plan. SimConnect plan data takes priority per endpoint. When a source already identifies one airport, other sources can fill a missing endpoint only if they agree on the known airport. Unavailable codes show **N/A**. Removing the optional package with MSFS closed leaves the normal PLN path available.
+
+For dual-PC OBS, run the feeder on the MSFS computer and use the two new output files wherever OBS reads the existing telemetry. If Stream Feeder itself runs on a remote SimConnect computer, the simulator's local PLN path might not be accessible there; that layout requires separate testing.
+
 ## License
 
 Public, source-available software licensed under **PolyForm Noncommercial 1.0.0**, matching Standalone DLSS Glass Cockpit Refresh. You may use, modify, and share the original code for noncommercial purposes under its terms. Commercial use is not permitted. See [LICENSE.md](LICENSE.md) and [NOTICE.md](NOTICE.md). Microsoft components and supplied branding retain their separate terms.

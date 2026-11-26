@@ -6,9 +6,9 @@ namespace WsgStreamFeeder;
 
 internal sealed partial class FeederForm : Form
 {
-    private enum Definition { Aircraft, Identity }
-    private enum Event { Pause, AircraftLoaded, SimStart, SimStop }
-    private enum Request { Aircraft, Heartbeat, Identity, AircraftPath }
+    private enum Definition { Aircraft, Identity, EfbRoute }
+    private enum Event { Pause, AircraftLoaded, SimStart, SimStop, FlightPlanActivated, FlightPlanDeactivated, FlightLoaded }
+    private enum Request { Aircraft, Heartbeat, Identity, AircraftPath, FlightPlan, LoadedFlight, EfbRoute }
     private const int SimMessage = 0x0402;
     private readonly Options options;
     private readonly OutputWriter writer;
@@ -81,6 +81,11 @@ internal sealed partial class FeederForm : Form
             try
             {
                 connection.RequestSystemState(Request.Heartbeat, "Sim");
+                if (simRunning && RouteChannelsEnabled)
+                {
+                    connection.RequestSystemState(Request.LoadedFlight, "FlightLoaded");
+                    connection.RequestSystemState(Request.FlightPlan, "FlightPlan");
+                }
                 nextHeartbeat = now + 5000;
             }
             catch (COMException ex) { Disconnect("Simulator disconnected: " + ex.Message); }
@@ -89,6 +94,7 @@ internal sealed partial class FeederForm : Form
         if (model.Latest != null && !paused && now - lastSample > 5000)
         {
             model.Reset();
+            ResetAirportRoute();
             connectionStatus = "Aircraft data stale — waiting for a fresh sample…";
         }
         var outputs = Readings.Files(CurrentReadings, preferences);
@@ -122,10 +128,14 @@ internal sealed partial class FeederForm : Form
             {
                 lastContact = Environment.TickCount64;
                 if (data.dwRequestID == (uint)Request.AircraftPath) SetAircraftPath(data.szString);
+                if (data.dwRequestID == (uint)Request.FlightPlan && simRunning && RouteChannelsEnabled)
+                    ObserveActivePlan(data.szString);
+                if (data.dwRequestID == (uint)Request.LoadedFlight && simRunning && RouteChannelsEnabled)
+                    ObserveLoadedFlight(data.szString);
                 if (data.dwRequestID == (uint)Request.Heartbeat)
                 {
                     simRunning = data.dwInteger != 0;
-                    if (!simRunning) { model.Reset(); connectionStatus = "Simulator stopped — waiting for flight…"; }
+                    if (!simRunning) { model.Reset(); ResetAirportRoute(); connectionStatus = "Simulator stopped — waiting for flight…"; }
                 }
             };
             connection.OnRecvEvent += (_, data) =>
@@ -136,13 +146,29 @@ internal sealed partial class FeederForm : Form
                         paused = data.dwData != 0;
                         connectionStatus = paused ? "Simulator paused" : "Connected — updating once per second";
                         break;
-                    case Event.SimStop: simRunning = false; model.Reset(); break;
-                    case Event.SimStart: simRunning = true; model.Reset(); break;
+                    case Event.SimStop: simRunning = false; model.Reset(); ResetAirportRoute(); break;
+                    case Event.SimStart: simRunning = true; model.Reset(); ResetAirportRoute(); nextHeartbeat = 0; break;
+                    case Event.FlightPlanDeactivated: ResetActivePlan(); nextHeartbeat = 0; break;
                 }
             };
             connection.OnRecvEventFilename += (_, data) =>
             {
+                if (data.uEventID == (uint)Event.FlightPlanActivated)
+                {
+                    ResetActivePlan();
+                    if (simRunning && RouteChannelsEnabled) ObserveActivePlan(data.szFileName);
+                    nextHeartbeat = 0;
+                    return;
+                }
+                if (data.uEventID == (uint)Event.FlightLoaded)
+                {
+                    model.Reset(); ResetAirportRoute();
+                    if (simRunning && RouteChannelsEnabled) ObserveLoadedFlight(data.szFileName);
+                    nextHeartbeat = 0;
+                    return;
+                }
                 if (data.uEventID != (uint)Event.AircraftLoaded) return;
+                ResetAirportRoute(); nextHeartbeat = 0;
                 ResetAircraftReference();
                 model.Reset();
                 SetAircraftPath(data.szFileName);
@@ -152,6 +178,12 @@ internal sealed partial class FeederForm : Form
             {
                 if (pendingDisconnect != null) return;
                 lastContact = Environment.TickCount64;
+                if (data.dwRequestID == (uint)Request.EfbRoute)
+                {
+                    if (simRunning && RouteChannelsEnabled && data.dwData[0] is EfbRouteData route)
+                        efbRoute.Observe(route.Sequence, route.Departure, route.Arrival, Environment.TickCount64);
+                    return;
+                }
                 if (data.dwRequestID == (uint)Request.Identity)
                 {
                     var identity = (AircraftIdentity)data.dwData[0];
@@ -165,6 +197,7 @@ internal sealed partial class FeederForm : Form
                 var sample = (FlightData)data.dwData[0];
                 if (!simRunning || sample.CameraState is 12 or 32 or 35 or 36)
                 {
+                    if (model.Latest != null) { ResetAirportRoute(); nextHeartbeat = 0; }
                     model.Reset(); connectionStatus = "Waiting for an active flight…"; return;
                 }
                 lastSample = Environment.TickCount64;
@@ -181,6 +214,10 @@ internal sealed partial class FeederForm : Form
             connection.SubscribeToSystemEvent(Event.AircraftLoaded, "AircraftLoaded");
             connection.SubscribeToSystemEvent(Event.SimStart, "SimStart");
             connection.SubscribeToSystemEvent(Event.SimStop, "SimStop");
+            connection.SubscribeToSystemEvent(Event.FlightLoaded, "FlightLoaded");
+            connection.SubscribeToSystemEvent(Event.FlightPlanActivated, "FlightPlanActivated");
+            connection.SubscribeToSystemEvent(Event.FlightPlanDeactivated, "FlightPlanDeactivated");
+            SubscribeEfbRoute(connection);
             connection.RequestSystemState(Request.AircraftPath, "AircraftLoaded");
             connection.RequestDataOnSimObject(Request.Identity, Definition.Identity, SimConnect.SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD.ONCE, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
             connection.RequestDataOnSimObject(Request.Aircraft, Definition.Aircraft,
@@ -217,6 +254,7 @@ internal sealed partial class FeederForm : Form
         try { previous?.Dispose(); }
         catch (COMException ex) { Log.Write("Disconnect: " + ex.Message); }
         model.Reset();
+        ResetAirportRoute();
         paused = false; simRunning = true;
         if (identityReady || referenceKey != null || aircraftMetadata != null) ResetAircraftReference();
         connectionStatus = reason;

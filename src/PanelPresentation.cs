@@ -45,6 +45,6 @@ internal static class PanelPresentation
         "netto" => "NETTO", "weight" => "WT", "flaps" => "FLAPS",
         "temperature" => "TEMP", "pressure" => "PRESS",
         "gear" => "GEAR", "on_ground" => "STATE",
-        "sim_rate" => "SIM", _ => id
+        "sim_rate" => "SIM", "departure_icao" => "DEP", "arrival_icao" => "ARR", _ => id
     };
 }

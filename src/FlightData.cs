@@ -76,7 +76,9 @@ public static class Channels
         new("pressure", "Pressure", "pressure.txt", "Pressure", "Ambient air pressure"),
         new("gear", "Landing gear", "gear.txt", "State", "Gear handle position"),
         new("on_ground", "Flight state", "flight_state.txt", "State", "Simulator on-ground state"),
-        new("sim_rate", "Simulation rate", "simulation_rate.txt", "Rate", "Simulator speed multiplier")
+        new("sim_rate", "Simulation rate", "simulation_rate.txt", "Rate", "Simulator speed multiplier"),
+        new("departure_icao", "Departure ICAO", "departure_icao.txt", "Text", "Planned departure airport identifier from MSFS"),
+        new("arrival_icao", "Arrival ICAO", "arrival_icao.txt", "Text", "Planned destination airport identifier from MSFS")
     ];
     public static readonly string[] DefaultFiles = ["altitude_asl", "heading", "speed", "vspeed"];
     public static readonly string[] DefaultPanel = ["ground_native", "altitude_asl", "altitude_agl", "tas", "vspeed", "wind_speed", "wind_direction", "weight", "flaps"];
@@ -97,7 +99,7 @@ public sealed class FlightModel
 public static class Readings
 {
     private static readonly CultureInfo C = CultureInfo.InvariantCulture;
-    public static Dictionary<string, Reading> Create(FlightData? sample, FeederPreferences preferences, AircraftMetadata? metadata = null)
+    public static Dictionary<string, Reading> Create(FlightData? sample, FeederPreferences preferences, AircraftMetadata? metadata = null, AirportRoute airports = default)
     {
         var result = new Dictionary<string, Reading>();
         foreach (var channel in Channels.All)
@@ -125,7 +127,12 @@ public static class Readings
             if (value < 0 && channel.Id is "ias" or "tas" or "speed" or "wind_speed") value = null;
             if (value <= 0 && channel.Id is "weight" or "pressure" or "sim_rate") value = null;
             var unit = Unit(channel.Category, preferences);
-            var text = "N/A";
+            var text = channel.Id switch
+            {
+                "departure_icao" => airports.Departure ?? "N/A",
+                "arrival_icao" => airports.Arrival ?? "N/A",
+                _ => "N/A"
+            };
             if (value is { } raw)
             {
                 var display = Convert(raw, channel.Category, preferences);

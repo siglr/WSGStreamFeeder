@@ -163,7 +163,9 @@ internal sealed partial class FeederForm
         try
         {
             updated.Save(PreferencesPath);
+            var hadRoute = RouteChannelsEnabled;
             preferences = updated;
+            if (hadRoute != RouteChannelsEnabled) { ResetAirportRoute(); nextHeartbeat = 0; }
             settingsMessage.Text = "Saved. Startup option applies next launch.";
             lastPanelSignature = null;
             Tick();
@@ -216,7 +218,7 @@ internal sealed partial class FeederForm
         DwmSetWindowAttribute(captureWindow.Handle, 36, ref text, sizeof(int));
         captureWindow.BackColor = palette.Background;
     }
-    private Dictionary<string, Reading> CurrentReadings => Readings.Create(model.Latest, preferences, aircraftMetadata);
+    private Dictionary<string, Reading> CurrentReadings => Readings.Create(model.Latest, preferences, aircraftMetadata, CurrentAirportRoute);
     private static FlightData PreviewData => new()
     {
         Altitude = 1800, IndicatedAltitude = 1810, Heading = 274, GroundSpeed = 32,
@@ -230,7 +232,7 @@ internal sealed partial class FeederForm
         panel.Preferences = preferences; panel.Palette = palette;
         panel.Preview = preview;
         panel.Metadata = preview ? new AircraftMetadata("Preview glider", 270, 600, new Dictionary<int, string> { [1] = "−2", [2] = "−1", [3] = "0", [4] = "N", [5] = "+1", [6] = "+2", [7] = "L" }, true, 7) : aircraftMetadata;
-        panel.Readings = preview ? Readings.Create(PreviewData, preferences, panel.Metadata) : CurrentReadings;
+        panel.Readings = preview ? Readings.Create(PreviewData, preferences, panel.Metadata, new AirportRoute("CYQB", "CYUL")) : CurrentReadings;
         panel.Aircraft = aircraftModel;
         panel.FlapCount = panel.Metadata?.FlapCount ?? 0;
         panel.State = model.Latest == null ? "WAITING FOR SIMULATOR" : paused ? "PAUSED" : model.Latest?.Slew != 0 ? "SLEW" : "LIVE • MSFS 2024";
