@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$SigningKey, [switch]$SkipTests)
+param([string]$SigningKey = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WSG Stream Feeder\signing\release-key.dpapi'), [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
@@ -17,7 +17,7 @@ try {
     $staging = Join-Path $PSScriptRoot ('build\release-upload-' + $version)
     if (Test-Path -LiteralPath $staging) { throw 'An incomplete upload staging directory already exists; inspect it before retrying.' }
     # Explicit production key selection; never search another product's key store.
-    if (-not (Test-Path -LiteralPath $SigningKey)) { throw 'Signing key does not exist. Run tools/initialize-signing.ps1 first.' }
+    if (-not (Test-Path -LiteralPath $SigningKey)) { throw 'Local signing key not found. Enroll this computer with the matching existing key using the instructions in PUBLISHING.md.' }
     & tools/initialize-signing.ps1 -KeyFile $SigningKey
     & .\build.ps1 -OfficialRelease -SkipTests:$SkipTests
     $signer = Join-Path $PSScriptRoot 'build\signing\ReleaseSigner.exe'
